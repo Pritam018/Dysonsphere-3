@@ -1,0 +1,13 @@
+{
+  "name": "dyson-forge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preview": "npx --yes http-server@14.1.1 -c-1 -o \"/index.html?play&w=1280&h=720\"",
+    "stills": "node render.mjs --stills stills"
+  },
+  "dependencies": {
+    "playwright": "1.63.0",
+    "three": "0.187.0"
+  }
+}
