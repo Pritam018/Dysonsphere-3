@@ -1,0 +1,82 @@
+name: Render Dyson film
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_only:
+        description: Only render the 10 preview stills
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Preview stills
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: node render.mjs --stills stills
+      - uses: actions/upload-artifact@v7
+        with:
+          name: preview-stills
+          path: stills
+          if-no-files-found: error
+
+  render:
+    name: Render ${{ matrix.job }}
+    needs: preview
+    if: ${{ !inputs.preview_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Render 45 frames
+        run: |
+          n=$(printf '%02d' ${{ matrix.job }})
+          node render.mjs --job ${{ matrix.job }} --jobs 20 --out segments/seg-$n.mp4
+          echo "SEG=$n" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: seg-${{ env.SEG }}
+          path: segments/seg-${{ env.SEG }}.mp4
+          if-no-files-found: error
+
+  assemble:
+    name: Assemble final film
+    needs: render
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: seg-*
+          path: segments
+          merge-multiple: true
+      - run: bash assemble.sh segments
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dyson-forge-1440p30
+          path: dyson_forge_1440p30.mp4
+          if-no-files-found: error
+          
